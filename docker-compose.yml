@@ -1,0 +1,16 @@
+# Infrastructure for the RAG project. Sprint 1 uses only Qdrant.
+# Start with:  docker compose up -d
+# Stop with:   docker compose down   (data persists in the named volume)
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: rag_qdrant
+    ports:
+      - "6333:6333"   # REST + web dashboard (http://localhost:6333/dashboard)
+      - "6334:6334"   # gRPC (faster client protocol)
+    volumes:
+      - qdrant_storage:/qdrant/storage   # persist the index across restarts
+    restart: unless-stopped
+
+volumes:
+  qdrant_storage:

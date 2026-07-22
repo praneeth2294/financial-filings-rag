@@ -1,0 +1,184 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>Financial Filings RAG</title>
+<style>
+ body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:880px;margin:36px auto;
+      padding:0 16px;line-height:1.5;color:#1a1a1a}
+ h1{font-size:22px;margin-bottom:4px} .sub{color:#666;font-size:14px;margin-bottom:18px}
+ .bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;font-size:13px;color:#555;
+      flex-wrap:wrap}
+ select{padding:6px 8px;border:1px solid #ccc;border-radius:6px;font-size:13px}
+ form{display:flex;gap:8px} input{flex:1;padding:12px;font-size:15px;border:1px solid #ccc;
+      border-radius:8px} button{padding:12px 20px;font-size:15px;border:0;border-radius:8px;
+      background:#1a56db;color:#fff;cursor:pointer} button:disabled{background:#9aa}
+ .answer{margin-top:10px;padding:16px;background:#f5f7fb;border-radius:8px;white-space:pre-wrap}
+ .err{background:#fdf0f0;border-left:3px solid #c62828}
+ .meta{color:#666;font-size:13px;margin-top:8px}
+ details{margin-top:14px;border:1px solid #e3e3e3;border-radius:8px;padding:10px 14px}
+ summary{cursor:pointer;font-weight:600}
+ .src{margin:10px 0;padding:10px;background:#fafafa;border-left:3px solid #1a56db;font-size:13px}
+ .tag{display:inline-block;background:#e8eefc;color:#1a56db;border-radius:4px;padding:1px 6px;
+      font-size:12px;margin-right:6px}
+ .tag.warn{background:#fff4e5;color:#a15c00} .tag.gen{background:#eaf7ee;color:#127a3d}
+ .fb{margin-top:10px} .fb button{background:#fff;color:#333;border:1px solid #ccc;padding:6px 12px;
+      margin-right:8px;font-size:14px} .fb button:hover{background:#f0f0f0}
+ .fbmsg{color:#127a3d;font-size:13px;margin-left:6px}
+ .ex{font-size:13px;color:#555;margin:10px 0 6px} .ex a{color:#1a56db;cursor:pointer;
+      text-decoration:underline;margin-right:12px}
+ .turn{border-bottom:1px solid #eee;padding-bottom:14px;margin-bottom:14px}
+ .q{font-weight:600;margin-top:14px}
+</style></head><body>
+
+<h1>Financial Filings RAG</h1>
+<div class="sub">25 SEC 10-K filings &middot; Apple, Microsoft, Alphabet, NVIDIA, Meta &middot; FY2020&ndash;2024</div>
+
+<div class="bar">
+  <label for="user">Signed in as:</label>
+  <select id="user">
+    <option value="demo-admin-key">Admin &mdash; all five companies</option>
+    <option value="demo-tech-key">Tech Analyst &mdash; Apple + Microsoft only</option>
+    <option value="demo-guest-key">Guest &mdash; Apple only</option>
+  </select>
+  <button id="newchat" style="background:#eee;color:#333;padding:6px 12px;font-size:13px">
+    New conversation</button>
+  <span id="sess"></span>
+</div>
+
+<form id="f">
+  <input id="q" placeholder="e.g. What was Apple's net income in FY2023?" autofocus>
+  <button id="b">Ask</button>
+</form>
+
+<div class="ex">Try:
+  <a class="exq">What was Apple's net income in FY2023?</a>
+  <a class="exq">What about 2022?</a>
+  <a class="exq">Should I buy Microsoft stock?</a>
+  <a class="exq">What is 2+2?</a>
+</div>
+
+<div id="out"></div>
+
+<script>
+let SESSION = 'ui-' + Math.random().toString(36).slice(2, 10);
+document.getElementById('sess').textContent = 'session ' + SESSION;
+
+function esc(t){
+  return String(t == null ? '' : t).replace(/[<>&]/g, function(c){
+    return {'<':'&lt;','>':'&gt;','&':'&amp;'}[c];
+  });
+}
+
+document.getElementById('newchat').onclick = async function(){
+  await fetch('/api/session/clear', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({session_id: SESSION})});
+  SESSION = 'ui-' + Math.random().toString(36).slice(2, 10);
+  document.getElementById('sess').textContent = 'session ' + SESSION;
+  document.getElementById('out').innerHTML = '';
+};
+
+document.querySelectorAll('.exq').forEach(function(a){
+  a.onclick = function(){
+    document.getElementById('q').value = a.textContent.trim();
+    document.getElementById('f').requestSubmit();
+  };
+});
+
+async function sendFeedback(d, rating, msgEl){
+  await fetch('/api/feedback', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({trace_id: d.trace_id, question: d.question,
+                          answer: d.answer, rating: rating})});
+  msgEl.textContent = rating === 'up' ? 'Thanks!' : 'Thanks - logged for review.';
+}
+
+function render(d){
+  const wrap = document.createElement('div');
+  wrap.className = 'turn';
+  let html = '<div class="q">' + esc(d.question) + '</div>';
+  html += '<div class="answer">' + esc(d.answer) + '</div>';
+
+  let tags = '';
+  if(d.mode === 'general') tags += '<span class="tag gen">general knowledge</span>';
+  if(d.resolved_question)
+    tags += '<span class="tag warn">follow-up &rarr; ' + esc(d.resolved_question) + '</span>';
+  if(d.refused) tags += '<span class="tag warn">refused: ' + esc(d.refused) + '</span>';
+  if(d.cached) tags += '<span class="tag">cached</span>';
+  if(d.scope) tags += '<span class="tag">scope: ' + esc(d.scope) + '</span>';
+  if(d.filters && Object.keys(d.filters).length){
+    tags += Object.keys(d.filters).map(function(k){
+      return '<span class="tag">' + esc(k) + ': ' + esc(d.filters[k]) + '</span>';
+    }).join('');
+  }
+  const t = d.timing || {};
+  const timing = (t.total_s != null)
+      ? (t.total_s + 's total')
+      : ((t.retrieval_s || 0) + 's retrieval, ' + (t.generation_s || 0) + 's generation');
+  html += '<div class="meta">' + tags + ' &middot; ' + timing + '</div>';
+
+  if(d.sources && d.sources.length){
+    html += '<details><summary>Sources (' + d.sources.length + ')</summary>';
+    d.sources.forEach(function(s){
+      html += '<div class="src"><b>' + esc(s.doc_id) + '</b> &mdash; page ' + esc(s.page) +
+              '<br>' + esc(s.text) + '</div>';
+    });
+    html += '</details>';
+  }
+  wrap.innerHTML = html;
+
+  if(d.trace_id){
+    const fbDiv = document.createElement('div');
+    fbDiv.className = 'fb';
+    const msg = document.createElement('span');
+    msg.className = 'fbmsg';
+    ['up','down'].forEach(function(r){
+      const btn = document.createElement('button');
+      btn.innerHTML = (r === 'up') ? '&#128077; Helpful' : '&#128078; Not helpful';
+      btn.onclick = function(){ sendFeedback(d, r, msg); };
+      fbDiv.appendChild(btn);
+    });
+    fbDiv.appendChild(msg);
+    wrap.appendChild(fbDiv);
+  }
+  const out = document.getElementById('out');
+  out.insertBefore(wrap, out.firstChild);
+}
+
+function renderError(title, detail){
+  const out = document.getElementById('out');
+  const div = document.createElement('div');
+  div.className = 'turn';
+  div.innerHTML = '<div class="answer err"><b>' + esc(title) + '</b>' +
+                  (detail ? '<br>' + esc(detail) : '') + '</div>';
+  out.insertBefore(div, out.firstChild);
+}
+
+document.getElementById('f').onsubmit = async function(e){
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  if(!q) return;
+  const b = document.getElementById('b');
+  b.disabled = true; b.textContent = 'Thinking...';
+  try{
+    const r = await fetch('/api/ask', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + document.getElementById('user').value},
+      body: JSON.stringify({question: q, session_id: SESSION})
+    });
+    const d = await r.json();
+    if(!r.ok || d.answer == null){
+      renderError(d.error || ('Request failed (HTTP ' + r.status + ')'), d.detail);
+    } else {
+      if(!d.question) d.question = q;
+      render(d);
+      document.getElementById('q').value = '';
+    }
+  }catch(err){
+    renderError('Could not reach the server', String(err));
+  }
+  b.disabled = false;
+  b.textContent = 'Ask';
+};
+</script>
+</body></html>

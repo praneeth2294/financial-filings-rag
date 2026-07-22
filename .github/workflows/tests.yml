@@ -1,0 +1,35 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      # CPU-only torch in CI: the pinned CUDA wheel is huge and there is no GPU here.
+      - name: Install dependencies (CPU torch)
+        run: |
+          uv sync --no-install-package torch
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      # Unit tests only. They cover routing, guardrails, chunking, metrics and the LLM
+      # adapter (via a mock server) — none of which need Qdrant or model weights.
+      # The retrieval/generation evals need an indexed corpus, so they run locally:
+      #   uv run python eval/ci_check.py      (retrieval regression gate)
+      #   uv run python eval/run_generation.py
+      - name: Run unit tests
+        run: uv run pytest tests/ -q

@@ -1,0 +1,16 @@
+{
+  "scores": {
+    "recall@1": 0.667,
+    "recall@3": 0.889,
+    "recall@5": 1.0,
+    "recall@10": 1.0,
+    "mrr": 0.787,
+    "doc_recall@10": 1.0
+  },
+  "thresholds": {
+    "recall@5": 0.85,
+    "recall@10": 0.95,
+    "mrr": 0.65,
+    "doc_recall@10": 0.9
+  }
+}
