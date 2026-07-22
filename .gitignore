@@ -7,13 +7,16 @@ __pycache__/
 .ipynb_checkpoints/
 
 # --- uv / virtualenv ---
-.venv/
 # NOTE: uv.lock is intentionally NOT ignored — committing it makes `uv sync` reproducible.
+.venv/
 
 # ---------------------------------------------------------------------------
 # Data
-# Rule of thumb: ignore anything large or regenerable; commit the small artifacts
-# that describe the work (corpus registry, golden dataset, eval baseline).
+# Ignore anything large or regenerable; commit the small artifacts that describe
+# the work (corpus registry, golden dataset, eval baseline).
+#
+# NB: .gitignore does NOT support trailing comments — "path  # note" is treated as
+# a literal filename. Keep every comment on its own line.
 # ---------------------------------------------------------------------------
 
 # Large corpus (~142 MB) — rebuild with ingestion/fetch/*.py
@@ -30,23 +33,24 @@ data/conversations.db
 data/feedback.jsonl
 data/ingest_manifest.json
 data/ingest_failures.json
-data/users.json                  # auto-seeded demo users (API key hashes)
 data/golden/candidates_from_feedback.jsonl
 
-# Timestamped eval runs are noise; the baseline is the meaningful one
+# Auto-seeded demo users (API key hashes) — a fresh clone generates its own
+data/users.json
+
+# Timestamped eval runs are noise; only the baseline is meaningful
 data/eval/eval_*.json
 data/eval/generation_*.json
 
-# Explicitly KEEP these small, meaningful artifacts:
-!data/registry.json              # which filings, hashes, period-end dates
+# Explicitly KEEP these small, meaningful artifacts
+!data/registry.json
 !data/registry.csv
-!data/golden/golden.jsonl        # the hand-verified golden dataset
-!data/eval/baseline.json         # CI regression thresholds
+!data/golden/golden.jsonl
+!data/eval/baseline.json
 
 # --- third-party material (do NOT redistribute) ---
-# The SwirlAI course PDF this project was studied from is someone else's copyrighted work.
-# It is referenced in the docs but must not be published here.
-Rag_productive_grade.pdf
+# The SwirlAI course PDF this project was studied from is someone else's
+# copyrighted work. It is referenced in the docs but must not be published here.
 *.pdf
 
 # --- secrets / local config ---
