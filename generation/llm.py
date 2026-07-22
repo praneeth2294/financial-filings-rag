@@ -9,6 +9,7 @@ Default is `local`: a self-hosted model, so no document text leaves the machine 
 that matters for regulated data. Every measured result in this repo comes from that path.
 """
 
-from generation.providers import active_backend, generate  # noqa: F401
+from generation.providers import (active_backend, generate,  # noqa: F401
+                                  generate_with_usage)
 
-__all__ = ["generate", "active_backend"]
+__all__ = ["generate", "generate_with_usage", "active_backend"]

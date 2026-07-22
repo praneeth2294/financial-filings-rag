@@ -179,7 +179,7 @@ curl -X POST http://localhost:8000/api/ask -H "Content-Type: application/json" `
 ## 6. Sprint 6 — tests, cache, rate limiting
 
 ```powershell
-uv run pytest tests/ -q                     # 41 unit tests
+uv run pytest tests/ -q                     # 58 unit tests
 uv run pytest tests/ -v                     # verbose
 uv run pytest tests/test_text_clean.py -q   # the Clean-stage regression tests
 
@@ -207,6 +207,10 @@ uv run python eval/ci_check.py --update     # record current scores as the new b
 
 # recent request traces: what was retrieved, in what order, and how long it took
 curl "http://localhost:8000/api/traces?limit=5"
+
+# aggregate metrics from those traces: p50/p95/p99 latency, tokens per answer
+curl http://localhost:8000/api/metrics
+uv run python -m observability.metrics        # same, formatted for the terminal
 
 # submit feedback (the UI's thumbs buttons call this)
 curl -X POST http://localhost:8000/api/feedback -H "Content-Type: application/json" `
@@ -402,7 +406,7 @@ docker compose up -d
 uv run python -c "import torch; print('GPU:', torch.cuda.is_available())"
 
 # check everything still works
-uv run pytest tests/ -q            # 41 tests
+uv run pytest tests/ -q            # 58 tests
 uv run python eval/ci_check.py     # retrieval regression gate (exit 0 = healthy)
 ```
 

@@ -48,7 +48,7 @@ def _local_model():
     return tok, model, DEVICE
 
 
-def _generate_local(system: str, user: str, max_new_tokens: int) -> str:
+def _generate_local(system: str, user: str, max_new_tokens: int) -> tuple[str, dict]:
     tok, model, device = _local_model()
     messages = [{"role": "system", "content": system},
                 {"role": "user", "content": user}]
@@ -60,12 +60,16 @@ def _generate_local(system: str, user: str, max_new_tokens: int) -> str:
         do_sample=False,          # deterministic -> the eval is reproducible
         pad_token_id=tok.eos_token_id,
     )
-    generated = out[0][inputs["input_ids"].shape[1]:]
-    return tok.decode(generated, skip_special_tokens=True).strip()
+    prompt_tokens = int(inputs["input_ids"].shape[1])
+    generated = out[0][prompt_tokens:]
+    usage = {"prompt_tokens": prompt_tokens,
+             "completion_tokens": int(generated.shape[0]),
+             "total_tokens": prompt_tokens + int(generated.shape[0])}
+    return tok.decode(generated, skip_special_tokens=True).strip(), usage
 
 
 # --------------------------------------------------------------------------- openai
-def _generate_openai(system: str, user: str, max_new_tokens: int) -> str:
+def _generate_openai(system: str, user: str, max_new_tokens: int) -> tuple[str, dict]:
     """Call an OpenAI-compatible /chat/completions endpoint.
 
     Uses `requests` (already a dependency) rather than the openai SDK, so any
@@ -96,7 +100,12 @@ def _generate_openai(system: str, user: str, max_new_tokens: int) -> str:
                              json=payload, timeout=60)
         resp.raise_for_status()
         data = resp.json()
-        return data["choices"][0]["message"]["content"].strip()
+        # the API reports real token usage; keep the same shape as the local backend
+        u = data.get("usage", {})
+        usage = {"prompt_tokens": u.get("prompt_tokens"),
+                 "completion_tokens": u.get("completion_tokens"),
+                 "total_tokens": u.get("total_tokens")}
+        return data["choices"][0]["message"]["content"].strip(), usage
     except requests.HTTPError as exc:
         detail = ""
         try:
@@ -114,13 +123,25 @@ def _generate_openai(system: str, user: str, max_new_tokens: int) -> str:
 BACKENDS = {"local": _generate_local, "openai": _generate_openai}
 
 
-def generate(system: str, user: str, max_new_tokens: int = LLM_MAX_NEW_TOKENS) -> str:
-    """Run one chat completion through the configured backend."""
+def generate_with_usage(system: str, user: str,
+                        max_new_tokens: int = LLM_MAX_NEW_TOKENS) -> tuple[str, dict]:
+    """Run one chat completion and also report token usage.
+
+    Token counts are the basis of any cost model — "what does one answer cost?" is
+    unanswerable without them — and they explain latency (long context = slow generation).
+    Both backends report the same shape: prompt / completion / total tokens.
+    """
     backend = BACKENDS.get(LLM_PROVIDER)
     if backend is None:
         raise LLMError(f"unknown LLM_PROVIDER={LLM_PROVIDER!r}; "
                        f"expected one of {sorted(BACKENDS)}")
     return backend(system, user, max_new_tokens)
+
+
+def generate(system: str, user: str, max_new_tokens: int = LLM_MAX_NEW_TOKENS) -> str:
+    """Run one chat completion through the configured backend (text only)."""
+    text, _ = generate_with_usage(system, user, max_new_tokens)
+    return text
 
 
 def active_backend() -> dict:

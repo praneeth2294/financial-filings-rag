@@ -16,7 +16,7 @@ The rules are not decoration:
 from config import TOP_K
 from generation.guardrails import check as guardrail_check
 from generation.guardrails import neutralize_context
-from generation.llm import generate
+from generation.llm import generate, generate_with_usage
 from generation.router import GENERAL_DISCLAIMER, GENERAL_SYSTEM
 from retrieval.query_filters import extract_company
 
@@ -68,9 +68,10 @@ def answer_general(query: str) -> dict:
     Always labelled so it can never be mistaken for a filing-sourced fact, and the system
     prompt forbids stating financial figures in this mode.
     """
-    text = generate(GENERAL_SYSTEM, query, max_new_tokens=120).strip()
-    return {"answer": f"{GENERAL_DISCLAIMER} {text}", "citations": [], "chunks": [],
-            "mode": "general", "injection_incidents": []}
+    text, usage = generate_with_usage(GENERAL_SYSTEM, query, max_new_tokens=120)
+    return {"answer": f"{GENERAL_DISCLAIMER} {text.strip()}", "citations": [],
+            "chunks": [], "mode": "general", "injection_incidents": [],
+            "usage": usage}
 
 
 def answer(query: str, chunks: list[dict], k: int = TOP_K) -> dict:
@@ -105,8 +106,9 @@ def answer(query: str, chunks: list[dict], k: int = TOP_K) -> dict:
               f"{[i['doc_id'] for i in incidents]}")
 
     user = build_prompt(query, safe_chunks)
-    text = generate(SYSTEM_PROMPT, user)
+    text, usage = generate_with_usage(SYSTEM_PROMPT, user)
     return {"answer": text,
             "citations": [_cite(c) for c in chunks],
             "chunks": chunks,
-            "injection_incidents": incidents}
+            "injection_incidents": incidents,
+            "usage": usage}

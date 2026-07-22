@@ -41,6 +41,7 @@ from generation.router import (CONVERSATION, GENERAL, SYSTEM,  # noqa: E402
 from ingestion.embed.embedder import embed_query  # noqa: E402
 from ingestion.index import qdrant_store  # noqa: E402
 from observability import feedback as fb  # noqa: E402
+from observability import metrics as om  # noqa: E402
 from observability import trace as tr  # noqa: E402
 from retrieval.query_filters import extract_filters  # noqa: E402
 from retrieval.search import retrieve  # noqa: E402
@@ -216,11 +217,14 @@ def api_ask(req: Ask, request: Request) -> dict:
     log.info("answered mode=%s user=%s in %.2fs trace=%s | %s",
              mode, (user or {}).get("user_id"), timings["total_s"], trace_id, resolved_q[:60])
 
-    tr.record(tr.build(trace_id, resolved_q, filters=filters,
-                       chunks=result.get("chunks", []), answer=result["answer"],
-                       timings=timings, cached=False, refused=result.get("refused"),
-                       injection_incidents=result.get("injection_incidents", []),
-                       top_k=req.top_k))
+    trace = tr.build(trace_id, resolved_q, filters=filters,
+                     chunks=result.get("chunks", []), answer=result["answer"],
+                     timings=timings, cached=False, refused=result.get("refused"),
+                     injection_incidents=result.get("injection_incidents", []),
+                     top_k=req.top_k)
+    trace["mode"] = mode
+    trace["usage"] = result.get("usage")          # token accounting -> cost model
+    tr.record(trace)
 
     if req.session_id:
         convo.add_turn(req.session_id, (user or {}).get("user_id"), question, result["answer"])
@@ -261,6 +265,12 @@ def api_feedback(req: Feedback) -> dict:
     fb.record(req.trace_id, req.question, req.answer, req.rating, req.comment)
     log.info("feedback %s for trace=%s", req.rating, req.trace_id)
     return {"ok": True, "stats": fb.stats()}
+
+
+@app.get("/api/metrics")
+def api_metrics() -> dict:
+    """Aggregate latency / token / routing metrics computed from request traces."""
+    return om.summarize()
 
 
 @app.get("/api/traces")

@@ -122,6 +122,8 @@ LLM_PROVIDER=openai    # any OpenAI-compatible endpoint (set OPENAI_API_KEY,
 - **Graceful degradation** — reranker down → fused order; BM25 down → dense; store down → 503
 - **Semantic cache** — reworded repeats served in 0.04 s (~280× faster)
 - **Tracing + feedback loop** — thumbs-down exports as candidate golden cases
+- **Token accounting + latency percentiles** — `GET /api/metrics` computes p50/p95/p99 and
+  tokens-per-answer from the request traces (no external tracing service required)
 - **CI regression gate** — `eval/ci_check.py` exits non-zero if retrieval quality drops
 - **58 unit tests**
 
@@ -170,13 +172,15 @@ Full command reference: [`RUNBOOK.md`](RUNBOOK.md)
 | [`BUILD_ARCHITECTURE.md`](BUILD_ARCHITECTURE.md) | Architecture and locked decisions |
 | [`CODE_REVIEW.md`](CODE_REVIEW.md) | Code vs design, with open issues |
 | [`PRODUCTION_READINESS_AUDIT.md`](PRODUCTION_READINESS_AUDIT.md) | Plan vs reality gap analysis |
+| [`ROADMAP.md`](ROADMAP.md) | What's done, and what's deliberately not — with reasons |
 
 ## Scope and limitations
 
 Stated plainly, because overstating is worse than a small scope:
 
 - **Corpus is 11,212 chunks** from 25 filings — a realistic test, not web scale
-- **Not load-tested.** The design targets multi-tenant use; concurrency has not been measured
+- **Not load-tested.** Latency percentiles from development traffic are available via
+  `/api/metrics`, but concurrency has never been measured. See [`ROADMAP.md`](ROADMAP.md)
 - **Runs on one machine.** Async workers (Celery/Redis) are designed but not built; state lives
   in JSON/SQLite rather than Postgres
 - **1.5B generation model.** Perfect on the grounded path; weaker on ungrounded general
