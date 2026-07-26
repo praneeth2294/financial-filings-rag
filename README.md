@@ -166,6 +166,8 @@ Full command reference: [`RUNBOOK.md`](RUNBOOK.md)
 
 | Doc | Contents |
 |---|---|
+| [`design/HLD.md`](design/HLD.md) | High-level design — components, data flow, scaling |
+| [`design/LLD.md`](design/LLD.md) | Low-level design — modules, schemas, algorithms, API |
 | [`HOW_WE_BUILT_IT.md`](HOW_WE_BUILT_IT.md) | The full sprint-by-sprint journey, with the failures |
 | [`RUNBOOK.md`](RUNBOOK.md) | Every command, by sprint |
 | [`RAG_CONCEPTS_EXPLAINED.md`](RAG_CONCEPTS_EXPLAINED.md) | Every term explained plainly |
